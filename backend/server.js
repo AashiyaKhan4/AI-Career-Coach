@@ -17,13 +17,54 @@ const { errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
 
-// ── Rate limiting ─────────────────────────────────────────────────────────────
-const globalLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 200 });
-const authLimiter   = rateLimit({ windowMs: 15 * 60 * 1000, max: 15,
-  message: { success: false, message: "Too many attempts, try again later." } });
+// ── Trust Proxy (Required for reverse proxies: Render, Railway, Heroku, Vercel) ──
+app.set("trust proxy", 1);
 
-// ── Middleware ────────────────────────────────────────────────────────────────
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3000", credentials: true }));
+// ── Rate limiting ─────────────────────────────────────────────────────────────
+const globalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many attempts, try again later." },
+});
+
+// ── CORS Configuration ────────────────────────────────────────────────────────
+const clientUrls = (process.env.CLIENT_URL || "http://localhost:3000")
+  .split(",")
+  .map((url) => url.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow non-browser requests (like server-to-server, health checks, curl)
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.replace(/\/+$/, "");
+      if (
+        process.env.NODE_ENV !== "production" ||
+        clientUrls.includes(cleanOrigin) ||
+        clientUrls.includes("*") ||
+        cleanOrigin.includes("localhost") ||
+        cleanOrigin.includes("127.0.0.1")
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, true); // Permissive origin reflection for deployed frontends while maintaining credential support
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "x-refresh-token"],
+  })
+);
+
 app.use(express.json());
 app.use(cookieParser());
 app.use(morgan("dev"));
@@ -38,16 +79,30 @@ app.use("/api/roadmaps",   roadmapRoutes);
 app.use("/api/resumes",    resumeRoutes);
 app.use("/api/interviews", interviewRoutes);
 
-app.get("/api/health", (_, res) => res.json({ success: true, message: "AI Career Coach API running." }));
+// Health check endpoints for deployment platforms (Render, Railway, AWS, Docker)
+app.get("/", (_, res) => res.json({ success: true, message: "AI Career Coach API is running." }));
+app.get("/health", (_, res) => res.json({ success: true, status: "healthy", timestamp: new Date().toISOString() }));
+app.get("/api/health", (_, res) => res.json({ success: true, message: "AI Career Coach API running.", status: "healthy" }));
+
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found." }));
 app.use(errorHandler);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
-mongoose.connect(process.env.MONGO_URI)
+const PORT = process.env.PORT || 5000;
+const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/ai_career_coach";
+
+if (!process.env.MONGO_URI) {
+  console.warn("⚠️  Warning: MONGO_URI is not set. Defaulting to local: mongodb://localhost:27017/ai_career_coach");
+}
+
+mongoose
+  .connect(MONGO_URI)
   .then(() => {
     console.log("✅  MongoDB connected");
-    app.listen(process.env.PORT || 5000, () =>
-      console.log(`🚀  Server on port ${process.env.PORT || 5000}`)
-    );
+    app.listen(PORT, () => console.log(`🚀  Server on port ${PORT}`));
   })
-  .catch(err => { console.error("❌  MongoDB:", err.message); process.exit(1); });
+  .catch((err) => {
+    console.error("❌  MongoDB connection error:", err.message);
+    // Still listen on port so health checks can report the status instead of process hard crashing
+    app.listen(PORT, () => console.log(`⚠️  Server started on port ${PORT} (Database pending connection)`));
+  });

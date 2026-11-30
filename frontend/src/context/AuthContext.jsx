@@ -22,7 +22,11 @@ export function AuthProvider({ children }) {
     if (!token) { dispatch({ type: "FAIL", payload: null }); return; }
     authAPI.me()
       .then(({ data }) => dispatch({ type: "SUCCESS", payload: data.user }))
-      .catch(() => { localStorage.removeItem("accessToken"); dispatch({ type: "FAIL", payload: null }); });
+      .catch(() => {
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("refreshToken");
+        dispatch({ type: "FAIL", payload: null });
+      });
   }, []);
 
   const register = useCallback(async (name, email, password) => {
@@ -30,6 +34,9 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await authAPI.register(name, email, password);
       localStorage.setItem("accessToken", data.accessToken);
+      if (data.refreshToken) {
+        localStorage.setItem("refreshToken", data.refreshToken);
+      }
       dispatch({ type: "SUCCESS", payload: data.user });
       return { ok: true };
     } catch (e) {
@@ -44,6 +51,9 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await authAPI.login(email, password);
       localStorage.setItem("accessToken", data.accessToken);
+      if (data.refreshToken) {
+        localStorage.setItem("refreshToken", data.refreshToken);
+      }
       dispatch({ type: "SUCCESS", payload: data.user });
       return { ok: true };
     } catch (e) {
@@ -56,6 +66,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     try { await authAPI.logout(); } catch {}
     localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
     dispatch({ type: "LOGOUT" });
   }, []);
 

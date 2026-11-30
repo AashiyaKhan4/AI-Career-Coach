@@ -1,5 +1,11 @@
 const { User } = require("../models");
-const { generateAccessToken, generateRefreshToken, verifyRefreshToken, setRefreshCookie, clearRefreshCookie } = require("../utils/jwt.utils");
+const {
+  generateAccessToken,
+  generateRefreshToken,
+  verifyRefreshToken,
+  setRefreshCookie,
+  clearRefreshCookie,
+} = require("../utils/jwt.utils");
 
 const register = async (req, res, next) => {
   try {
@@ -13,7 +19,13 @@ const register = async (req, res, next) => {
     user.lastLoginAt   = new Date();
     await user.save({ validateBeforeSave: false });
     setRefreshCookie(res, refreshToken);
-    res.status(201).json({ success: true, message: "Account created.", accessToken, user: user.toSafe() });
+    res.status(201).json({
+      success: true,
+      message: "Account created.",
+      accessToken,
+      refreshToken,
+      user: user.toSafe(),
+    });
   } catch (err) { next(err); }
 };
 
@@ -29,17 +41,30 @@ const login = async (req, res, next) => {
     user.lastLoginAt   = new Date();
     await user.save({ validateBeforeSave: false });
     setRefreshCookie(res, refreshToken);
-    res.json({ success: true, message: "Logged in.", accessToken, user: user.toSafe() });
+    res.json({
+      success: true,
+      message: "Logged in.",
+      accessToken,
+      refreshToken,
+      user: user.toSafe(),
+    });
   } catch (err) { next(err); }
 };
 
 const refresh = async (req, res, next) => {
   try {
-    const token = req.cookies?.refreshToken;
+    const token =
+      req.cookies?.refreshToken ||
+      req.body?.refreshToken ||
+      req.headers["x-refresh-token"];
+
     if (!token) return res.status(401).json({ success: false, message: "No refresh token." });
     let decoded;
-    try { decoded = verifyRefreshToken(token); }
-    catch { return res.status(403).json({ success: false, message: "Invalid refresh token." }); }
+    try {
+      decoded = verifyRefreshToken(token);
+    } catch {
+      return res.status(403).json({ success: false, message: "Invalid refresh token." });
+    }
     const user = await User.findById(decoded.id).select("+refreshToken");
     if (!user || user.refreshToken !== token) {
       clearRefreshCookie(res);
@@ -50,13 +75,19 @@ const refresh = async (req, res, next) => {
     user.refreshToken = newRefresh;
     await user.save({ validateBeforeSave: false });
     setRefreshCookie(res, newRefresh);
-    res.json({ success: true, accessToken: newAccess });
+    res.json({
+      success: true,
+      accessToken: newAccess,
+      refreshToken: newRefresh,
+    });
   } catch (err) { next(err); }
 };
 
 const logout = async (req, res, next) => {
   try {
-    await User.findByIdAndUpdate(req.user.id, { refreshToken: null });
+    if (req.user?.id) {
+      await User.findByIdAndUpdate(req.user.id, { refreshToken: null });
+    }
     clearRefreshCookie(res);
     res.json({ success: true, message: "Logged out." });
   } catch (err) { next(err); }

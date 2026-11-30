@@ -1,6 +1,14 @@
 import axios from "axios";
 
-const API = axios.create({ baseURL: "/api", withCredentials: true });
+const rawBase = process.env.REACT_APP_API_URL || "";
+export const API_BASE_URL = rawBase
+  ? `${rawBase.replace(/\/+$/, "")}${rawBase.replace(/\/+$/, "").endsWith("/api") ? "" : "/api"}`
+  : "/api";
+
+const API = axios.create({
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+});
 
 API.interceptors.request.use((cfg) => {
   const t = localStorage.getItem("accessToken");
@@ -27,20 +35,35 @@ API.interceptors.response.use(
     ) {
       if (refreshing) {
         return new Promise((res, rej) => queue.push({ resolve: res, reject: rej })).then(
-          (t) => { orig.headers.Authorization = `Bearer ${t}`; return API(orig); }
+          (t) => {
+            orig.headers.Authorization = `Bearer ${t}`;
+            return API(orig);
+          }
         );
       }
       orig._retry = true;
       refreshing = true;
       try {
-        const { data } = await axios.post("/api/auth/refresh", {}, { withCredentials: true });
+        const savedRefresh = localStorage.getItem("refreshToken");
+        const { data } = await axios.post(
+          `${API_BASE_URL}/auth/refresh`,
+          { refreshToken: savedRefresh },
+          {
+            headers: savedRefresh ? { "x-refresh-token": savedRefresh } : {},
+            withCredentials: true,
+          }
+        );
         localStorage.setItem("accessToken", data.accessToken);
+        if (data.refreshToken) {
+          localStorage.setItem("refreshToken", data.refreshToken);
+        }
         flush(null, data.accessToken);
         orig.headers.Authorization = `Bearer ${data.accessToken}`;
         return API(orig);
       } catch (e) {
         flush(e, null);
         localStorage.removeItem("accessToken");
+        localStorage.removeItem("refreshToken");
         window.location.href = "/login";
         return Promise.reject(e);
       } finally {

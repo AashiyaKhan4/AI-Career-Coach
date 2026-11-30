@@ -166,6 +166,42 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 
 ---
 
+## Deployment Guide
+
+### Option 1: Deploy with Render Blueprint (Frontend + Backend in one repo)
+1. Push your repository to GitHub.
+2. In Render Dashboard, click **New +** → **Blueprint**.
+3. Connect your GitHub repository.
+4. Render will detect `render.yaml` and configure both services:
+   - `ai-career-coach-backend` (Node Web Service)
+   - `ai-career-coach-frontend` (Static Site with SPA routing)
+5. Provide the required environment variables when prompted:
+   - `MONGO_URI`: Your MongoDB Atlas connection string (`mongodb+srv://...`)
+   - `CLIENT_URL`: Your frontend URL on Render (e.g. `https://ai-career-coach-frontend.onrender.com`)
+   - `REACT_APP_API_URL`: Your backend URL on Render (e.g. `https://ai-career-coach-backend.onrender.com`)
+
+### Option 2: Deploy Frontend on Vercel + Backend on Render/Railway
+1. **Backend (Render or Railway)**:
+   - Root Directory: `backend`
+   - Build Command: `npm install`
+   - Start Command: `node server.js`
+   - Environment variables:
+     - `MONGO_URI`: `mongodb+srv://...`
+     - `JWT_ACCESS_SECRET`: `<64-character-random-secret>`
+     - `JWT_REFRESH_SECRET`: `<64-character-random-secret>`
+     - `CLIENT_URL`: `https://your-frontend.vercel.app`
+     - `NODE_ENV`: `production`
+
+2. **Frontend (Vercel)**:
+   - Root Directory: `frontend` (or repository root)
+   - Framework Preset: `Create React App`
+   - Build Command: `npm run build`
+   - Output Directory: `build`
+   - Environment variables:
+     - `REACT_APP_API_URL`: `https://your-backend.onrender.com`
+
+---
+
 ## Features Per Module
 
 | Module | Features |

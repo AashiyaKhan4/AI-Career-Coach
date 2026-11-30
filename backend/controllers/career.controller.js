@@ -99,12 +99,19 @@ const runSkillGap = async (req, res, next) => {
     if (!career)     return res.status(404).json({ success: false, message: "Career not found." });
     const userSkills = await UserSkill.find({ user: req.user.id }).populate("skill");
 
-    const userSkillIds = userSkills.map(us => us.skill?._id?.toString());
-    const missing = career.requiredSkills.filter(rs => !userSkillIds.includes(rs.skill?._id?.toString())).map(rs => rs.skill?._id);
-    const strong  = career.requiredSkills.filter(rs => {
-      const has = userSkills.find(us => us.skill?._id?.toString() === rs.skill?._id?.toString());
-      return has && ["advanced", "expert"].includes(has.proficiencyLevel);
-    }).map(rs => rs.skill?._id);
+    const userSkillIds = userSkills.map(us => us.skill?._id?.toString()).filter(Boolean);
+    const missing = (career.requiredSkills || [])
+      .filter(rs => rs.skill && !userSkillIds.includes(rs.skill._id ? rs.skill._id.toString() : rs.skill.toString()))
+      .map(rs => rs.skill._id || rs.skill)
+      .filter(Boolean);
+    const strong  = (career.requiredSkills || [])
+      .filter(rs => {
+        const sId = rs.skill?._id ? rs.skill._id.toString() : rs.skill?.toString();
+        const has = userSkills.find(us => (us.skill?._id?.toString() || us.skill?.toString()) === sId);
+        return has && ["advanced", "expert"].includes(has.proficiencyLevel);
+      })
+      .map(rs => rs.skill._id || rs.skill)
+      .filter(Boolean);
 
     const readinessScore = career.requiredSkills.length
       ? Math.round(((career.requiredSkills.length - missing.length) / career.requiredSkills.length) * 100)
