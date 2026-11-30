@@ -3,6 +3,9 @@
 Full-stack application: React frontend + Node.js/Express backend + MongoDB.
 All 5 modules built, connected, and ready to run.
 
+🚀 **Live Application:** [https://ai-career-coach-frontend-g27o.onrender.com/login](https://ai-career-coach-frontend-g27o.onrender.com/login)  
+📡 **Live Backend API:** [https://ai-career-coach-backend-almy.onrender.com](https://ai-career-coach-backend-almy.onrender.com)
+
 ---
 
 ## Quick Start (3 steps)
@@ -177,8 +180,8 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
    - `ai-career-coach-frontend` (Static Site with SPA routing)
 5. Provide the required environment variables when prompted:
    - `MONGO_URI`: Your MongoDB Atlas connection string (`mongodb+srv://...`)
-   - `CLIENT_URL`: Your frontend URL on Render (e.g. `https://ai-career-coach-frontend.onrender.com`)
-   - `REACT_APP_API_URL`: Your backend URL on Render (e.g. `https://ai-career-coach-backend.onrender.com`)
+   - `CLIENT_URL`: `https://ai-career-coach-frontend-g27o.onrender.com`
+   - `REACT_APP_API_URL`: `https://ai-career-coach-backend-almy.onrender.com`
 
 ### Option 2: Deploy Frontend on Vercel + Backend on Render/Railway
 1. **Backend (Render or Railway)**:
