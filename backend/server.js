@@ -45,7 +45,6 @@ const clientUrls = (process.env.CLIENT_URL || "http://localhost:3000")
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow non-browser requests (like server-to-server, health checks, curl)
       if (!origin) return callback(null, true);
       const cleanOrigin = origin.replace(/\/+$/, "");
       if (
@@ -57,7 +56,7 @@ app.use(
       ) {
         return callback(null, true);
       }
-      return callback(null, true); // Permissive origin reflection for deployed frontends while maintaining credential support
+      return callback(null, true);
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -68,6 +67,19 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 app.use(morgan("dev"));
+
+// ── Database Connection State Guard ───────────────────────────────────────────
+app.use("/api", (req, res, next) => {
+  if (req.path === "/health") return next();
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({
+      success: false,
+      message: "Database connection pending. Please check MongoDB Atlas IP access (0.0.0.0/0) and credentials in MONGO_URI.",
+    });
+  }
+  next();
+});
+
 app.use("/api", globalLimiter);
 
 // ── Routes ────────────────────────────────────────────────────────────────────
@@ -79,15 +91,37 @@ app.use("/api/roadmaps",   roadmapRoutes);
 app.use("/api/resumes",    resumeRoutes);
 app.use("/api/interviews", interviewRoutes);
 
-// Health check endpoints for deployment platforms (Render, Railway, AWS, Docker)
-app.get("/", (_, res) => res.json({ success: true, message: "AI Career Coach API is running." }));
-app.get("/health", (_, res) => res.json({ success: true, status: "healthy", timestamp: new Date().toISOString() }));
-app.get("/api/health", (_, res) => res.json({ success: true, message: "AI Career Coach API running.", status: "healthy" }));
+// Health check endpoints
+app.get("/", (_, res) =>
+  res.json({
+    success: true,
+    message: "AI Career Coach API is running.",
+    database: mongoose.connection.readyState === 1 ? "connected" : "connecting/pending",
+  })
+);
+
+app.get("/health", (_, res) =>
+  res.json({
+    success: true,
+    status: "healthy",
+    database: mongoose.connection.readyState === 1 ? "connected" : "connecting/pending",
+    timestamp: new Date().toISOString(),
+  })
+);
+
+app.get("/api/health", (_, res) =>
+  res.json({
+    success: true,
+    message: "AI Career Coach API running.",
+    status: "healthy",
+    database: mongoose.connection.readyState === 1 ? "connected" : "connecting/pending",
+  })
+);
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found." }));
 app.use(errorHandler);
 
-// ── Start ─────────────────────────────────────────────────────────────────────
+// ── Start Server & Automatic MongoDB Reconnect ────────────────────────────────
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/ai_career_coach";
 
@@ -95,14 +129,28 @@ if (!process.env.MONGO_URI) {
   console.warn("⚠️  Warning: MONGO_URI is not set. Defaulting to local: mongodb://localhost:27017/ai_career_coach");
 }
 
-mongoose
-  .connect(MONGO_URI)
-  .then(() => {
-    console.log("✅  MongoDB connected");
-    app.listen(PORT, () => console.log(`🚀  Server on port ${PORT}`));
-  })
-  .catch((err) => {
+let retryTimeout = null;
+
+const connectDB = async () => {
+  if (mongoose.connection.readyState === 1) return;
+  try {
+    await mongoose.connect(MONGO_URI, {
+      serverSelectionTimeoutMS: 5000,
+    });
+    console.log("✅  MongoDB connected successfully");
+  } catch (err) {
     console.error("❌  MongoDB connection error:", err.message);
-    // Still listen on port so health checks can report the status instead of process hard crashing
-    app.listen(PORT, () => console.log(`⚠️  Server started on port ${PORT} (Database pending connection)`));
-  });
+    console.log("🔄  Retrying MongoDB connection in 5 seconds...");
+    clearTimeout(retryTimeout);
+    retryTimeout = setTimeout(connectDB, 5000);
+  }
+};
+
+mongoose.connection.on("disconnected", () => {
+  console.warn("⚠️  MongoDB disconnected. Attempting to reconnect...");
+  connectDB();
+});
+
+connectDB();
+
+app.listen(PORT, () => console.log(`🚀  Server running on port ${PORT}`));
