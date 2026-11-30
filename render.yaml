@@ -8,6 +8,8 @@ services:
     startCommand: node server.js
     healthCheckPath: /health
     envVars:
+      - key: NODE_VERSION
+        value: 20
       - key: NODE_ENV
         value: production
       - key: MONGO_URI
@@ -30,5 +32,7 @@ services:
         source: /*
         destination: /index.html
     envVars:
+      - key: NODE_VERSION
+        value: 20
       - key: REACT_APP_API_URL
         sync: false
