@@ -1,4 +1,4 @@
-# AI Career Coach — Complete Project
+# Career Guidance System — Complete Project
 
 Full-stack application: React frontend + Node.js/Express backend + MongoDB.
 All 5 modules built, connected, and ready to run.
